@@ -1,0 +1,27 @@
+name: Action self-test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  mock-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          providers: mock
+          args: "-n 2 --warmup 0 --winner --out llmrace-report.md"
+      - run: grep -q "llmrace report" llmrace-report.md
+
+  pinned-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          providers: mock
+          version: "1.3.0"
+          args: "-n 1 --warmup 0"

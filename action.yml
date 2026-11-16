@@ -1,0 +1,58 @@
+name: "llmrace"
+description: >
+  Race LLM providers head-to-head in CI: latency, TTFB, tokens/s, p95,
+  cost — with statistical significance verdicts and regression gates.
+  Runs a single static binary; no Rust toolchain needed.
+author: "dfbustosus"
+
+inputs:
+  providers:
+    description: "Space-separated provider ids (e.g. 'openai groq'), or 'mock' for a smoke test"
+    required: false
+    default: "mock"
+  args:
+    description: "Additional llmrace arguments (e.g. '-n 5 --warmup 1 --winner --json')"
+    required: false
+    default: ""
+  version:
+    description: "llmrace version to install (latest release by default)"
+    required: false
+    default: "latest"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install llmrace
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${{ inputs.version }}" = "latest" ]; then
+          curl -fsSL https://sh.rustup.rs 2>/dev/null >/dev/null || true
+          # prefer binstall (prebuilt binary, no toolchain)
+          if ! command -v cargo >/dev/null 2>&1; then
+            echo "cargo not found; installing via rustup (one-time)"
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          if ! command -v cargo-binstall >/dev/null 2>&1; then
+            curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          cargo binstall --no-confirm llmrace
+        else
+          URL_BASE="https://github.com/dfbustosus/llmrace/releases/download/v${{ inputs.version }}"
+          case "$(uname -s)-$(uname -m)" in
+            Linux-x86_64)  TARGET="x86_64-unknown-linux-gnu" ;;
+            Linux-aarch64) TARGET="aarch64-unknown-linux-gnu";;
+            Darwin-arm64)  TARGET="aarch64-apple-darwin" ;;
+            Darwin-x86_64) TARGET="x86_64-apple-darwin" ;;
+            *) echo "unsupported runner: $(uname -s)-$(uname -m)"; exit 1 ;;
+          esac
+          curl -fsSL "$URL_BASE/llmrace-v${{ inputs.version }}-$TARGET.tar.gz" | tar xz
+          install -m 755 "llmrace-v${{ inputs.version }}-$TARGET/bin/llmrace" /usr/local/bin/llmrace
+        fi
+        llmrace --version
+
+    - name: Race
+      shell: bash
+      run: llmrace ${{ inputs.providers }} --no-tui ${{ inputs.args }}
