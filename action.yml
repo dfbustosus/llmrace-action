@@ -1,7 +1,5 @@
 name: "llmrace"
-description: >
-  Race LLM providers head-to-head in CI: TTFT, tokens/s, goodput, $/pass,
-  Welch significance verdicts, declarative SLOs, and sticky PR comments.
+description: "Race LLM providers in CI: TTFT, goodput, $/pass, Welch significance gates, SLOs, and sticky PR comments."
 author: "dfbustosus"
 
 branding:
@@ -10,7 +8,7 @@ branding:
 
 inputs:
   providers:
-    description: "Space-separated provider specs (e.g. 'openai groq' or 'openai=gpt-4o-mini openrouter=anthropic/claude-haiku-4.5'), or 'mock'"
+    description: "Space-separated provider specs (e.g. 'openai groq' or 'openai=gpt-4o-mini'), or 'mock'"
     required: false
     default: "mock"
   args:
@@ -30,7 +28,7 @@ inputs:
     required: false
     default: "true"
   post-comment:
-    description: "Post or update a sticky PR comment containing the race table, Welch verdict, and gate failures ('true' or 'false'; requires pull-requests: write)"
+    description: "Post or update a sticky PR comment with results and gate failures ('true'/'false'; needs pull-requests: write)"
     required: false
     default: "false"
   pr-comment-path:
