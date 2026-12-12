@@ -42,6 +42,11 @@ jobs:
 | `pr-comment-path` | `llmrace-pr-comment.md` | Output file for the PR comment Markdown |
 | `github-token` | `${{ github.token }}` | Token for GitHub Release lookup and sticky PR comments |
 
+Explicit `--out` (or `-o`) and `--pr-comment` paths in `args` override the corresponding
+action inputs. The action uses those effective paths for outputs, the step
+summary, and (when enabled) the sticky PR comment. A path of `-` writes to
+stdout rather than to an artifact file.
+
 ## Outputs
 
 | Output | Description |

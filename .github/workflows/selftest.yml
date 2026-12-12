@@ -23,6 +23,30 @@ jobs:
           grep -q "<svg " llmrace-report.svg
           grep -q "<!-- llmrace-pr-comment -->" llmrace-pr-comment.md
 
+  artifact-path-overrides:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        id: override
+        with:
+          providers: "mock mock"
+          args: >-
+            --preset coding -n 2 --warmup 0 --winner
+            -o "custom report.md" --pr-comment="custom comment.md"
+          post-comment: "true"
+      - name: Verify effective artifact paths
+        env:
+          RACE_EXIT_CODE: ${{ steps.override.outputs.exit-code }}
+          REPORT_PATH: ${{ steps.override.outputs.report-path }}
+          COMMENT_PATH: ${{ steps.override.outputs.pr-comment-path }}
+        run: |
+          test "${RACE_EXIT_CODE}" = "0"
+          test "${REPORT_PATH}" = "custom report.md"
+          test "${COMMENT_PATH}" = "custom comment.md"
+          grep -q "llmrace report" "${REPORT_PATH}"
+          grep -q "<!-- llmrace-pr-comment -->" "${COMMENT_PATH}"
+
   pinned-version:
     runs-on: ubuntu-latest
     steps:
