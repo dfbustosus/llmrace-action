@@ -128,42 +128,57 @@ runs:
         set -euo pipefail
         set +e
         python3 - <<'PY'
-        import os, shlex, subprocess, sys
+        import os, shlex, shutil, subprocess, sys
+        from pathlib import Path
 
         providers = shlex.split(os.environ.get("LLMRACE_PROVIDERS", "mock"))
         extra = shlex.split(os.environ.get("LLMRACE_ARGS", ""))
-        out_path = os.environ.get("LLMRACE_OUT", "llmrace-report.md")
         post_comment = os.environ.get("LLMRACE_POST_COMMENT", "false").lower() == "true"
-        comment_path = os.environ.get("LLMRACE_PR_COMMENT_PATH", "llmrace-pr-comment.md")
+
+        def effective_path(flag, default, short=None):
+            path = default
+            supplied = False
+            for i, tok in enumerate(extra):
+                if tok == "--":
+                    break
+                if tok == flag or (short is not None and tok == short):
+                    if i + 1 == len(extra) or extra[i + 1].startswith("--"):
+                        raise ValueError(f"{flag} requires a path")
+                    path, supplied = extra[i + 1], True
+                elif tok.startswith(flag + "="):
+                    path, supplied = tok.split("=", 1)[1], True
+                elif short is not None and tok.startswith(short) and not tok.startswith("--"):
+                    path, supplied = tok[len(short):].removeprefix("="), True
+            if "\n" in path or "\r" in path:
+                raise ValueError(f"{flag} path must be a single line")
+            return path, supplied
+
+        out_path, has_out = effective_path("--out", os.environ.get("LLMRACE_OUT", "llmrace-report.md"), "-o")
+        comment_path, has_pr_comment = effective_path(
+            "--pr-comment", os.environ.get("LLMRACE_PR_COMMENT_PATH", "llmrace-pr-comment.md")
+        )
 
         cmd = ["llmrace", *providers, "--no-tui"]
-        has_out = any(tok == "--out" or tok.startswith("--out=") for tok in extra)
         if not has_out and out_path:
             cmd.extend(["--out", out_path])
-        has_pr_comment = any(
-            tok == "--pr-comment" or tok.startswith("--pr-comment=") for tok in extra
-        )
         if post_comment and not has_pr_comment:
             cmd.extend(["--pr-comment", comment_path])
         cmd.extend(extra)
 
         proc = subprocess.run(cmd, check=False)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
+            print(f"report-path={out_path}", file=outputs)
+            print(f"pr-comment-path={comment_path if post_comment and comment_path != '-' and Path(comment_path).is_file() else ''}", file=outputs)
+
+        if os.environ.get("LLMRACE_STEP_SUMMARY") == "true" and out_path != "-" and Path(out_path).is_file():
+            with open(out_path, "rb") as report, open(os.environ["GITHUB_STEP_SUMMARY"], "ab") as summary:
+                shutil.copyfileobj(report, summary)
         sys.exit(proc.returncode)
         PY
         EXIT_CODE=$?
         set -e
 
         echo "exit-code=${EXIT_CODE}" >> "${GITHUB_OUTPUT}"
-        echo "report-path=${LLMRACE_OUT}" >> "${GITHUB_OUTPUT}"
-        if [ "${LLMRACE_POST_COMMENT}" = "true" ] && [ -f "${LLMRACE_PR_COMMENT_PATH}" ]; then
-          echo "pr-comment-path=${LLMRACE_PR_COMMENT_PATH}" >> "${GITHUB_OUTPUT}"
-        else
-          echo "pr-comment-path=" >> "${GITHUB_OUTPUT}"
-        fi
-
-        if [ "${LLMRACE_STEP_SUMMARY}" = "true" ] && [ -f "${LLMRACE_OUT}" ]; then
-          cat "${LLMRACE_OUT}" >> "${GITHUB_STEP_SUMMARY}"
-        fi
 
     - name: Post or update sticky PR comment
       if: ${{ inputs.post-comment == 'true' && github.event_name == 'pull_request' }}
